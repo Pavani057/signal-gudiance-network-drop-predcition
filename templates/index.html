@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>📡 Signal Drop Predictor</title>
+
+  <style>
+    body {
+      font-family: Arial;
+      text-align: center;
+      background: linear-gradient(135deg, #74ebd5, #9face6);
+      padding-top: 50px;
+    }
+
+    input {
+      padding: 10px;
+      margin: 8px;
+      width: 220px;
+      border-radius: 5px;
+      border: 1px solid #ccc;
+    }
+
+    button {
+      padding: 12px 25px;
+      background: #007BFF;
+      color: white;
+      border: none;
+      border-radius: 25px;
+      cursor: pointer;
+    }
+
+    #result {
+      margin-top: 20px;
+      font-size: 18px;
+      font-weight: bold;
+    }
+
+    /* Popup */
+    .modal {
+      display: none;
+      position: fixed;
+      width: 100%;
+      height: 100%;
+      background: rgba(0,0,0,0.6);
+      top: 0;
+      left: 0;
+    }
+
+    .modal-box {
+      background: white;
+      padding: 25px;
+      border-radius: 15px;
+      width: 300px;
+      margin: 15% auto;
+      text-align: center;
+    }
+
+    #closeBtn {
+      float: right;
+      cursor: pointer;
+      font-size: 20px;
+    }
+  </style>
+</head>
+
+<body>
+
+<h2>📡 Signal Drop Predictor</h2>
+
+<form id="form">
+  <input id="lat" readonly placeholder="Latitude"><br>
+  <input id="lon" readonly placeholder="Longitude"><br>
+  <input id="signal" placeholder="Signal Strength (dBm)" required><br>
+  <button id="btn" type="submit">Predict</button>
+</form>
+
+<h3 id="result"></h3>
+
+<!-- Popup -->
+<div id="popup" class="modal">
+  <div class="modal-box">
+    <span id="closeBtn">&times;</span>
+    <h3>🚨 Warning</h3>
+    <p id="popupMsg"></p>
+  </div>
+</div>
+
+<script>
+let currentLat = null;
+let currentLon = null;
+
+const button = document.getElementById("btn");
+button.disabled = true;
+
+// 📍 LIVE LOCATION (real-time)
+navigator.geolocation.watchPosition(
+  (pos) => {
+    currentLat = pos.coords.latitude;
+    currentLon = pos.coords.longitude;
+
+    document.getElementById("lat").value = currentLat.toFixed(6);
+    document.getElementById("lon").value = currentLon.toFixed(6);
+
+    button.disabled = false;
+  },
+  (err) => {
+    alert("❌ Please allow location access!");
+  },
+  {
+    enableHighAccuracy: true
+  }
+);
+
+// Popup
+const popup = document.getElementById("popup");
+const popupMsg = document.getElementById("popupMsg");
+
+function showPopup(msg) {
+  popupMsg.innerHTML = msg;
+  popup.style.display = "block";
+
+  setTimeout(() => popup.style.display = "none", 5000);
+}
+
+// Close popup
+document.getElementById("closeBtn").onclick = () => {
+  popup.style.display = "none";
+};
+
+// 🚀 FORM SUBMIT
+document.getElementById("form").addEventListener("submit", async function(e) {
+  e.preventDefault();
+
+  if (currentLat === null || currentLon === null) {
+    alert("⏳ Waiting for location...");
+    return;
+  }
+
+  const signal = document.getElementById("signal").value;
+
+  try {
+    const res = await fetch("http://127.0.0.1:5000/predict", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({
+        lat: currentLat,
+        lon: currentLon,
+        signal_strength: signal
+      })
+    });
+
+    const data = await res.json();
+
+    if (data.error) {
+      alert("❌ " + data.error);
+      return;
+    }
+
+    // ✅ Show result
+    document.getElementById("result").innerHTML =
+      data.will_drop
+        ? `⚠️ Drop Likely in ${data.distance.toFixed(2)} km`
+        : `✅ Safe (Next drop ~ ${data.distance.toFixed(2)} km)`;
+
+    // 🚨 Popup alert
+    if (data.distance <= 3) {
+      showPopup(`⚠️ Signal drop expected in ${data.distance.toFixed(2)} km`);
+    }
+
+  } catch (err) {
+    console.error(err);
+    alert("❌ Cannot connect to server");
+  }
+});
+</script>
+
+</body>
+</html>
